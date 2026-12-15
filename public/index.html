@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taskify — Smart Task & Firestore Workspace</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #070d19;
+      --surface: rgba(15, 23, 42, 0.78);
+      --surface-elevated: rgba(30, 41, 59, 0.86);
+      --surface-soft: rgba(51, 65, 85, 0.55);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --border: rgba(148, 163, 184, 0.22);
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background-color: var(--bg);
+      overflow-x: hidden;
+    }
+
+    /* Layered background image + dark gradient scrim */
+    .bg-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.22), transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(129, 140, 248, 0.20), transparent 45%),
+        linear-gradient(180deg, rgba(7, 13, 25, 0.78) 0%, rgba(7, 13, 25, 0.92) 100%),
+        url("https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1920&q=80");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      transform: scale(1.02);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Top Navigation Bar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(10, 17, 32, 0.76);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.2rem;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #061021;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+
+    .dot.online {
+      background: var(--ok);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+    }
+
+    /* Main Container & Cards */
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 28px 18px 56px;
+    }
+
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Landing / Home View */
+    .hero {
+      text-align: center;
+      padding: 46px 26px;
+      margin-top: 14px;
+    }
+
+    .hero-badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(2rem, 4vw, 2.85rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+    }
+
+    .hero p {
+      color: var(--muted);
+      max-width: 560px;
+      margin: 0 auto 28px;
+      font-size: 1rem;
+      line-height: 1.6;
+    }
+
+    .gsi-wrap {
+      display: inline-flex;
+      justify-content: center;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-top: 32px;
+      text-align: left;
+    }
+
+    .feature-box {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .feature-box h3 {
+      margin: 0 0 6px;
+      font-size: 0.98rem;
+    }
+
+    .feature-box p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* Profile Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #061021;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15rem;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      flex-shrink: 0;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:hover {
+      filter: brightness(1.12);
+      transform: translateY(-1px);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #0ea5e9);
+      color: #051120;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .btn-ghost {
+      background: transparent;
+    }
+
+    /* Taskbar Strip */
+    .taskbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .taskbar-metrics {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.84rem;
+    }
+
+    .metric-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+    }
+
+    /* Task Form */
+    form.task-form {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    input[type="text"], select {
+      background: rgba(7, 13, 25, 0.82);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .controls-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-btn.active {
+      background: linear-gradient(135deg, var(--accent), #0ea5e9);
+      color: #051120;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    .progress-wrap {
+      background: rgba(7, 13, 25, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      height: 10px;
+      overflow: hidden;
+      margin: 10px 0 18px;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--ok));
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    /* Task Items */
+    .task-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+      margin-bottom: 10px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .task-item:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(30, 41, 59, 0.75);
+    }
+
+    .task-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .task-left input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--ok);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .task-text {
+      word-break: break-word;
+      font-size: 0.96rem;
+    }
+
+    .task-item.done .task-text {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+
+    .badge-low {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .badge-medium {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .badge-high {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      font-size: 0.92rem;
+    }
+
+    .status-banner {
+      margin-top: 14px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-layer" aria-hidden="true"></div>
+
+  <header class="navbar">
+    <div class="nav-inner">
+      <div class="brand" id="brand-home">
+        <span class="brand-mark">T</span>
+        <span>Taskify</span>
+      </div>
+
+      <div class="nav-actions">
+        <span class="pill" id="server-pill">
+          <span class="dot" id="server-dot"></span>
+          <span id="server-status-text">Checking server...</span>
+        </span>
+        <button class="btn btn-ghost" id="nav-home-btn" type="button">Home</button>
+        <button class="btn btn-ghost hidden" id="nav-dashboard-btn" type="button">Dashboard</button>
+        <button class="btn btn-danger hidden" id="nav-logout-btn" type="button">Log Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Home / Sign-In View -->
+    <section id="landing-view" class="card hero">
+      <div class="hero-badge">Google OAuth • Express • Cloud Firestore</div>
+      <h1>Organize Your Day Without Losing a Task</h1>
+      <p>
+        Sign in with Google to create prioritized tasks, track progress in real time,
+        and keep everything synced to your Cloud Firestore database.
+      </p>
+
+      <div class="gsi-wrap">
+        <div
+          id="g_id_onload"
+          data-client_id="269411897935-v89fm6fuou4ibgthdvavavkdl2pero17.apps.googleusercontent.com"
+          data-callback="handleCredentialResponse"
+          data-auto_prompt="false">
+        </div>
+        <div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline"></div>
+      </div>
+
+      <div id="auth-status" class="status-banner hidden"></div>
+
+      <div class="feature-grid">
+        <div class="feature-box">
+          <h3>Cloud Firestore Sync</h3>
+          <p>Every task you add, check off, or delete is stored per account in Firestore.</p>
+        </div>
+        <div class="feature-box">
+          <h3>Priority & Filters</h3>
+          <p>Tag tasks as Low, Medium, or High priority and filter by All, In Progress, or Completed.</p>
+        </div>
+        <div class="feature-box">
+          <h3>Custom Profile Avatar</h3>
+          <p>Use your Google photo, upload a custom image, or fall back to your initial.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashboard-view" class="hidden">
+      <div class="card topbar">
+        <div class="user-info">
+          <div id="avatar-box" class="avatar">U</div>
+          <div>
+            <div id="user-name" style="font-weight: 700; font-size: 1.05rem;">User</div>
+            <div id="user-email" class="muted">user@example.com</div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <input type="file" id="photo-input" accept="image/*" class="hidden" />
+          <button id="change-photo-btn" class="btn" type="button">Change Photo</button>
+          <button id="remove-photo-btn" class="btn" type="button">Remove Photo</button>
+          <button id="logout-btn" class="btn btn-danger" type="button">Log Out</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <!-- Quick Taskbar -->
+        <div class="taskbar">
+          <div class="taskbar-metrics">
+            <span class="metric-chip" id="metric-total">Total: 0</span>
+            <span class="metric-chip" id="metric-active">In Progress: 0</span>
+            <span class="metric-chip" id="metric-completed">Completed: 0</span>
+          </div>
+          <button id="clear-completed-btn" class="btn btn-danger" type="button">Clear Completed</button>
+        </div>
+
+        <!-- Add Task Form -->
+        <form id="task-form" class="task-form">
+          <input id="task-input" type="text" placeholder="What needs to get done today?" required />
+          <select id="task-priority" aria-label="Task priority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+          <button class="btn btn-primary" type="submit">+ Add Task</button>
+        </form>
+
+        <!-- Filter Tabs & Stats -->
+        <div class="controls-row">
+          <div class="filters">
+            <button class="btn filter-btn active" data-filter="all" type="button">All</button>
+            <button class="btn filter-btn" data-filter="active" type="button">In Progress</button>
+            <button class="btn filter-btn" data-filter="completed" type="button">Completed</button>
+          </div>
+          <div id="task-stats-text" class="muted">0 of 0 tasks completed</div>
+        </div>
+
+        <div class="progress-wrap">
+          <div id="progress-bar" class="progress-bar"></div>
+        </div>
+
+        <!-- Task List -->
+        <div id="task-list"></div>
+        <div id="task-status" class="status-banner hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const views = {
+      landing: document.getElementById('landing-view'),
+      dashboard: document.getElementById('dashboard-view'),
+    };
+
+    let tasks = [];
+    let filter = 'all';
+
+    function setBanner(id, message) {
+      const el = document.getElementById(id);
+      if (!message) {
+        el.textContent = '';
+        el.classList.add('hidden');
+        return;
+      }
+      el.textContent = message;
+      el.classList.remove('hidden');
+    }
+
+    function getCurrentUser() {
+      try {
+        const raw = localStorage.getItem('taskify_user');
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function getCurrentUserEmail() {
+      const u = getCurrentUser();
+      return u && u.email ? String(u.email).trim().toLowerCase() : '';
+    }
+
+    function syncNavbar() {
+      const loggedIn = Boolean(getCurrentUserEmail());
+      document.getElementById('nav-dashboard-btn').classList.toggle('hidden', !loggedIn);
+      document.getElementById('nav-logout-btn').classList.toggle('hidden', !loggedIn);
+    }
+
+    async function checkServerHealth() {
+      const dot = document.getElementById('server-dot');
+      const label = document.getElementById('server-status-text');
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          dot.classList.add('online');
+          label.textContent = data.firestoreConnected ? 'Firestore Connected' : 'Server Online';
+        } else {
+          dot.classList.remove('online');
+          label.textContent = 'Server Warning';
+        }
+      } catch (_) {
+        dot.classList.remove('online');
+        label.textContent = 'Server Offline';
+      }
+    }
+
+    function renderProfile(user) {
+      const customPhoto = localStorage.getItem('taskify_custom_photo');
+      const photoHidden = localStorage.getItem('taskify_hide_photo') === 'true';
+      const avatarBox = document.getElementById('avatar-box');
+
+      document.getElementById('user-name').textContent = user.name || user.email;
+      document.getElementById('user-email').textContent = user.email;
+
+      const src = !photoHidden ? (customPhoto || user.picture || '') : '';
+      if (src) {
+        avatarBox.innerHTML = `<img src="${src}" alt="Avatar" class="avatar" />`;
+      } else {
+        const initial = (user.name || user.email || 'U').trim().charAt(0).toUpperCase();
+        avatarBox.textContent = initial;
+      }
+    }
+
+    function showView(name) {
+      Object.values(views).forEach((v) => v.classList.add('hidden'));
+      views[name].classList.remove('hidden');
+      syncNavbar();
+      if (name === 'dashboard') {
+        const user = getCurrentUser();
+        if (user) renderProfile(user);
+        loadTasksFromServer();
+      }
+    }
+
+    window.handleCredentialResponse = async function (response) {
+      setBanner('auth-status', '');
+      try {
+        const res = await fetch('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credential: response.credential }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.user) {
+          throw new Error(data.error || `Auth failed (${res.status})`);
+        }
+        localStorage.setItem('taskify_user', JSON.stringify(data.user));
+        showView('dashboard');
+      } catch (err) {
+        setBanner(
+          'auth-status',
+          `Cannot complete sign-in with http://localhost:3000: ${err.message || err}`
+        );
+      }
+    };
+
+    document.getElementById('brand-home').onclick = () => showView('landing');
+    document.getElementById('nav-home-btn').onclick = () => showView('landing');
+    document.getElementById('nav-dashboard-btn').onclick = () => {
+      if (getCurrentUserEmail()) showView('dashboard');
+    };
+
+    document.getElementById('change-photo-btn').onclick = () => {
+      document.getElementById('photo-input').click();
+    };
+
+    document.getElementById('photo-input').onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        localStorage.setItem('taskify_custom_photo', String(reader.result));
+        localStorage.removeItem('taskify_hide_photo');
+        const user = getCurrentUser();
+        if (user) renderProfile(user);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    document.getElementById('remove-photo-btn').onclick = () => {
+      localStorage.removeItem('taskify_custom_photo');
+      localStorage.setItem('taskify_hide_photo', 'true');
+      const user = getCurrentUser();
+      if (user) renderProfile(user);
+    };
+
+    function handleLogout() {
+      localStorage.removeItem('taskify_user');
+      tasks = [];
+      showView('landing');
+    }
+
+    document.getElementById('logout-btn').onclick = handleLogout;
+    document.getElementById('nav-logout-btn').onclick = handleLogout;
+
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        filter = btn.dataset.filter;
+        renderTasks();
+      };
+    });
+
+    async function deleteTaskById(taskId) {
+      setBanner('task-status', '');
+      const email = getCurrentUserEmail();
+      const res = await fetch(`/api/tasks/${taskId}?email=${encodeURIComponent(email)}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete task');
+      tasks = Array.isArray(data.tasks) ? data.tasks : [];
+    }
+
+    document.getElementById('clear-completed-btn').onclick = async () => {
+      const completedTasks = tasks.filter((t) => t.done);
+      if (!completedTasks.length) return;
+      try {
+        for (const t of completedTasks) {
+          await deleteTaskById(t.id);
+        }
+        renderTasks();
+      } catch (err) {
+        setBanner('task-status', err.message || 'Could not clear completed tasks.');
+      }
+    };
+
+    async function loadTasksFromServer() {
+      setBanner('task-status', '');
+      const email = getCurrentUserEmail();
+      if (!email) {
+        tasks = [];
+        renderTasks();
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/tasks?email=${encodeURIComponent(email)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `Failed to load tasks (${res.status})`);
+        }
+        tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      } catch (err) {
+        setBanner('task-status', err.message || 'Could not load tasks from server.');
+      }
+      renderTasks();
+    }
+
+    function renderTasks() {
+      const list = document.getElementById('task-list');
+      list.innerHTML = '';
+
+      const filtered = tasks.filter((t) =>
+        filter === 'all' ? true : filter === 'active' ? !t.done : t.done
+      );
+
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent =
+          filter === 'all'
+            ? 'No tasks yet. Add your first task above to save it to Firestore.'
+            : filter === 'active'
+            ? 'No tasks in progress right now.'
+            : 'No completed tasks yet.';
+        list.appendChild(empty);
+      } else {
+        filtered.forEach((task) => {
+          const safePriority = ['low', 'medium', 'high'].includes(task.priority)
+            ? task.priority
+            : 'medium';
+          const div = document.createElement('div');
+          div.className = 'task-item' + (task.done ? ' done' : '');
+          div.innerHTML = `
+            <div class="task-left">
+              <input type="checkbox" ${task.done ? 'checked' : ''} />
+              <span class="task-text"></span>
+              <span class="badge badge-${safePriority}">${safePriority}</span>
+            </div>
+            <button class="btn btn-danger" type="button">Delete</button>
+          `;
+          div.querySelector('.task-text').textContent = task.text;
+
+          div.querySelector('.task-left').onclick = async () => {
+            setBanner('task-status', '');
+            const email = getCurrentUserEmail();
+            try {
+              const res = await fetch(`/api/tasks/${task.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, done: !task.done }),
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || 'Failed to update task');
+              tasks = data.tasks || tasks;
+              renderTasks();
+            } catch (err) {
+              setBanner('task-status', err.message || 'Error updating task.');
+            }
+          };
+
+          div.querySelector('button').onclick = async () => {
+            try {
+              await deleteTaskById(task.id);
+              renderTasks();
+            } catch (err) {
+              setBanner('task-status', err.message || 'Error deleting task.');
+            }
+          };
+
+          list.appendChild(div);
+        });
+      }
+
+      const total = tasks.length;
+      const completed = tasks.filter((t) => t.done).length;
+      const active = total - completed;
+
+      document.getElementById('metric-total').textContent = `Total: ${total}`;
+      document.getElementById('metric-active').textContent = `In Progress: ${active}`;
+      document.getElementById('metric-completed').textContent = `Completed: ${completed}`;
+      document.getElementById('task-stats-text').textContent =
+        `${completed} of ${total} tasks completed`;
+      document.getElementById('progress-bar').style.width = total
+        ? `${(completed / total) * 100}%`
+        : '0%';
+    }
+
+    document.getElementById('task-form').onsubmit = async (e) => {
+      e.preventDefault();
+      setBanner('task-status', '');
+      const email = getCurrentUserEmail();
+      const input = document.getElementById('task-input');
+      const priority = document.getElementById('task-priority').value;
+      const text = input.value.trim();
+      if (!text || !email) return;
+
+      try {
+        const res = await fetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, text, priority }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to save task');
+        }
+        tasks = data.tasks || tasks;
+        input.value = '';
+        renderTasks();
+      } catch (err) {
+        setBanner('task-status', err.message || 'Could not save task to Firestore.');
+      }
+    };
+
+    checkServerHealth();
+    if (getCurrentUserEmail()) {
+      showView('dashboard');
+    } else {
+      showView('landing');
+    }
+  </script>
+</body>
+</html>
